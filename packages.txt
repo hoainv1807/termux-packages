@@ -1,0 +1,2 @@
+# Packages to build for CodeMobile (one per line; dependencies are built automatically).
+jq

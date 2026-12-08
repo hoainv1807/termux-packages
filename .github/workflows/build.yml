@@ -1,0 +1,100 @@
+name: build-codemobile
+
+# Builds the packages in packages.txt (+ their dependencies) from the LATEST
+# upstream termux/termux-packages, re-targeted at the CodeMobile prefix, and
+# publishes them as a flat apt repo in the "repo" release of this repository.
+# Runs daily; builds only when a version in the dependency closure changed.
+
+on:
+  schedule:
+    - cron: '23 1 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild even if no version changed
+        type: boolean
+        default: false
+  push:
+    branches: [codemobile]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-codemobile
+  cancel-in-progress: false
+
+env:
+  ARCH: aarch64
+  TAG: repo
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: cfg
+
+      - uses: actions/checkout@v4
+        with:
+          repository: termux/termux-packages
+          path: tp
+
+      - name: Patch prefix
+        run: bash cfg/patch.sh tp
+
+      - name: Compare versions with published repo
+        id: cmp
+        run: |
+          {
+            bash cfg/manifest.sh tp cfg/packages.txt "$ARCH"
+            echo "recipe=$(cat cfg/patch.sh cfg/packages.txt | sha256sum | cut -c1-16)"
+          } > manifest.txt
+          cat manifest.txt
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "CodeMobile apt repo" --notes-file cfg/RELEASE_NOTES.md
+          fi
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p manifest.txt -O old-manifest.txt 2>/dev/null || : > old-manifest.txt
+          if [ "${{ inputs.force }}" = "true" ] || ! cmp -s manifest.txt old-manifest.txt; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            diff old-manifest.txt manifest.txt || true
+          else
+            echo "No version changes; nothing to build."
+          fi
+
+      - name: Build
+        if: steps.cmp.outputs.build == 'true'
+        working-directory: tp
+        run: |
+          mapfile -t pkgs < <(sed 's/#.*//; s/[[:space:]]//g; /^$/d' ../cfg/packages.txt)
+          ./scripts/run-docker.sh sudo chown -R builder:builder /data
+          ./scripts/run-docker.sh ./build-package.sh -C -a "$ARCH" "${pkgs[@]}"
+          ls -la output
+
+      - name: Publish to release
+        if: steps.cmp.outputs.build == 'true'
+        run: |
+          mkdir repo
+          shopt -s nullglob
+          debs=(tp/output/*.deb)
+          [ ${#debs[@]} -gt 0 ] || { echo "no .deb produced"; exit 1; }
+          # Release asset names only keep [A-Za-z0-9._-]; name files so Filename == asset name.
+          for f in "${debs[@]}"; do cp "$f" "repo/$(basename "$f" | sed 's/[^A-Za-z0-9._-]/_/g')"; done
+          cd repo
+          dpkg-scanpackages --multiversion . /dev/null | sed 's|^Filename: \./|Filename: |' > Packages
+          gzip -9k Packages
+          apt-ftparchive -o APT::FTPArchive::Release::Origin=codemobile \
+                         -o APT::FTPArchive::Release::Label=codemobile release . > Release
+          cat Packages
+          R=(-R "$GITHUB_REPOSITORY")
+          # 1) new debs, 2) index, 3) drop stale debs, 4) manifest last (marks success).
+          gh release upload "$TAG" *.deb "${R[@]}" --clobber
+          gh release upload "$TAG" Packages Packages.gz Release "${R[@]}" --clobber
+          gh release view "$TAG" "${R[@]}" --json assets -q '.assets[].name' | grep '\.deb$' | while read -r a; do
+            [ -f "$a" ] || gh release delete-asset "$TAG" "$a" "${R[@]}" -y
+          done
+          cp ../manifest.txt .
+          gh release upload "$TAG" manifest.txt "${R[@]}" --clobber
