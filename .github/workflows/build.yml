@@ -76,6 +76,13 @@ jobs:
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.deb' -D pub 2>/dev/null || true
           ls pub | wc -l
 
+      # Pull + start the builder BEFORE free-space.sh: it wipes containerd's blob
+      # store, which breaks any image pull that happens afterwards.
+      - name: Load builder image
+        if: steps.cmp.outputs.build == 'true'
+        working-directory: tp
+        run: ./scripts/run-docker.sh true
+
       - name: Free disk space
         if: steps.cmp.outputs.build == 'true'
         working-directory: tp
