@@ -14,7 +14,8 @@ Each run of [`.github/workflows/build.yml`](.github/workflows/build.yml):
 4. if anything changed (or the run is forced), builds in the official Docker builder and
    publishes the `.deb`s + `Packages`/`Release` as assets of the app's release;
 5. makes `bootstrap-aarch64.zip` (+ `.sha256`) from that repo with upstream's
-   `generate-bootstraps.sh --add git,openssh,rsync,nodejs-lts` and uploads it to the
+   `generate-bootstraps.sh --add git` (the APK stays minimal; openssh, rsync, nodejs-lts
+   and the rest come from the repo with apt) and uploads it to the
    same release. It appears once the bootstrap set (tier 0 of `packages.txt`) is built.
 
 The job runs once per app id:

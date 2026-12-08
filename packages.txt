@@ -39,8 +39,6 @@ net-tools
 patch
 unzip
 git
-openssh
-rsync
 
 # --- tier 1: small CLI tools -------------------------------------------------
 jq

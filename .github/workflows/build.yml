@@ -31,7 +31,7 @@ env:
   ARCH: aarch64
   GH_TOKEN: ${{ github.token }}
   # Added to upstream's bootstrap set (generate-bootstraps.sh --add).
-  BOOTSTRAP_ADD: git,openssh,rsync,nodejs-lts
+  BOOTSTRAP_ADD: git
 
 jobs:
   build:
