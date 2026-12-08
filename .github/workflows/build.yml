@@ -51,7 +51,7 @@ jobs:
         run: |
           {
             bash cfg/manifest.sh tp cfg/packages.txt "$ARCH"
-            echo "recipe=$(cat cfg/patch.sh cfg/packages.txt | sha256sum | cut -c1-16)"
+            echo "recipe=$(cat cfg/patch.sh cfg/packages.txt cfg/.github/workflows/build.yml | sha256sum | cut -c1-16)"
           } > manifest.txt
           cat manifest.txt
           if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -90,7 +90,8 @@ jobs:
           dpkg-scanpackages --multiversion . /dev/null | sed 's|^Filename: \./|Filename: |' > Packages
           gzip -9k Packages
           apt-ftparchive -o APT::FTPArchive::Release::Origin=codemobile \
-                         -o APT::FTPArchive::Release::Label=codemobile release . > Release
+                         -o APT::FTPArchive::Release::Label=codemobile release . > ../Release
+          mv ../Release Release
           cat Packages
           R=(-R "$GITHUB_REPOSITORY")
           # 1) new debs, 2) index, 3) drop stale debs, 4) manifest last (marks success).
