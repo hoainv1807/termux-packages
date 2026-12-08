@@ -73,8 +73,16 @@ jobs:
         if: steps.cmp.outputs.build == 'true'
         run: |
           mkdir -p pub
-          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.deb' -D pub 2>/dev/null || true
-          ls pub | wc -l
+          want=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets -q '[.assets[].name | select(endswith(".deb"))] | length')
+          for t in 1 2 3 4 5; do
+            have=$(find pub -name '*.deb' | wc -l)
+            [ "$have" -ge "$want" ] && break
+            gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.deb' -D pub --skip-existing || sleep $((t * 30))
+          done
+          have=$(find pub -name '*.deb' | wc -l)
+          echo "published debs: $have/$want"
+          # A partial download would make us rebuild (and later re-upload) packages for nothing.
+          [ "$have" -ge "$want" ] || { echo "::error::downloaded only $have/$want debs"; exit 1; }
 
       # Pull + start the builder BEFORE free-space.sh: it wipes containerd's blob
       # store, which breaks any image pull that happens afterwards.
@@ -176,7 +184,11 @@ jobs:
             upload ../new/*.deb
             upload Packages Packages.gz Release
             gh release view "$TAG" "${R[@]}" --json assets -q '.assets[].name' | grep '\.deb$' | while read -r a; do
-              [ -f "$a" ] || gh_retry gh release delete-asset "$TAG" "$a" "${R[@]}" -y
+              # Only drop an old .deb whose package was just re-uploaded in a new version;
+              # never delete merely because this runner lacks the file.
+              [ -f "$a" ] && continue
+              [ -n "${rebuilt[${a%%_*}]:-}" ] || continue
+              gh_retry gh release delete-asset "$TAG" "$a" "${R[@]}" -y
             done
             cd ..
           fi
