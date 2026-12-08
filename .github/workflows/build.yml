@@ -105,17 +105,25 @@ jobs:
           . ../cfg/lib.sh
           mapfile -t pkgs < <(cm_list ../cfg/packages.txt)
           : > ../failed.txt
+          # Live progress for anyone: curl -sL .../releases/download/repo/status.txt
+          st=../status.txt; n=${#pkgs[@]}; i=0
+          echo "run ${{ github.run_id }} started $(date -u +%FT%TZ), $n packages" > "$st"
+          status() { cp "$st" ../status.up.txt; echo "$1" >> ../status.up.txt
+                     cp ../status.up.txt ../up/status.txt; gh release upload "$TAG" ../up/status.txt -R "$GITHUB_REPOSITORY" --clobber >/dev/null 2>&1 || true; }
+          mkdir -p ../up
           for pd in "${pkgs[@]}"; do
-            p=${pd##*/}
+            p=${pd##*/}; i=$((i+1))
             echo "::group::build $p"
+            status "NOW [$i/$n] $p since $(date -u +%T)"
             start=$(date +%s)
             if ./scripts/run-docker.sh ./build-package.sh -C -a "$ARCH" "$p"; then
-              echo "OK $p ($(( $(date +%s) - start ))s)"
+              echo "OK     [$i/$n] $p $(( $(date +%s) - start ))s" | tee -a "$st"
             else
-              echo "FAILED $p"; echo "$p" >> ../failed.txt
+              echo "FAILED [$i/$n] $p $(( $(date +%s) - start ))s" | tee -a "$st"; echo "$p" >> ../failed.txt
             fi
             echo "::endgroup::"
           done
+          status "DONE $(date -u +%FT%TZ)"
           touch ../build-complete
           ls output | wc -l
           if [ -s ../failed.txt ]; then echo "::error::failed: $(tr '\n' ' ' < ../failed.txt)"; exit 1; fi
