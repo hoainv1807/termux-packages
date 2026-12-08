@@ -47,7 +47,9 @@ jobs:
           repository: termux/termux-packages
           path: tp
 
-      - name: Patch prefix
+      - name: Patch prefix + backup download sources
+        env:
+          CM_SRC_CACHE_URL: https://github.com/${{ github.repository }}/releases/download/sources
         run: bash cfg/patch.sh tp
 
       - name: Compare versions with published repo
@@ -198,3 +200,28 @@ jobs:
           else
             echo "Some packages failed or the build was cut short; manifest not updated, next run resumes."
           fi
+
+      # Every verified source tarball downloaded this run (tp/.cm/srccache/<sha256>)
+      # goes to the "sources" release; cm-download.sh uses it as a backup host.
+      - name: Cache sources
+        if: always() && steps.cmp.outputs.build == 'true'
+        run: |
+          R=(-R "$GITHUB_REPOSITORY")
+          shopt -s nullglob
+          files=(tp/.cm/srccache/*)
+          echo "sources downloaded this run: ${#files[@]}"
+          [ ${#files[@]} -gt 0 ] || exit 0
+          gh release view sources "${R[@]}" >/dev/null 2>&1 || \
+            gh release create sources "${R[@]}" --title "Source tarball cache" \
+              --notes "Backup copies of upstream source tarballs, named by SHA256. Used automatically when an upstream host is down."
+          have=$(gh release view sources "${R[@]}" --json assets -q '.assets[].name')
+          n=0
+          for f in "${files[@]}"; do
+            grep -qx "${f##*/}" <<< "$have" && continue
+            for t in 1 2 3 4 5 6; do
+              gh release upload sources "$f" "${R[@]}" && break
+              echo "retry $t ${f##*/}"; sleep $((t * 30))
+            done
+            n=$((n + 1)); sleep 1
+          done
+          echo "uploaded $n new source tarballs"

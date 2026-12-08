@@ -20,21 +20,25 @@ sub __TERMUX_BUILD_PROPS__VALIDATE_TERMUX_PREFIX_USR_MERGE_FORMAT true false
 sub TERMUX_APP__PACKAGE_NAME com.termux dev.codemobile.debug
 sub TERMUX__PREFIX_SUBDIR usr prefix
 
-# Source URL overrides (srcurl-overrides.txt next to this script).
-ovr="$(dirname "$(realpath "$0")")/srcurl-overrides.txt"
-if [ -f "$ovr" ]; then
-	while read -r pkg url; do
-		pkg="${pkg%%#*}"
-		[ -z "$pkg" ] && continue
-		b=$(ls "$1"/*/"$pkg"/build.sh 2>/dev/null | head -1 || true)
-		if [ -z "$b" ] || ! grep -q '^TERMUX_PKG_SRCURL=' "$b"; then
-			echo "patch.sh: override for '$pkg' skipped (no single-line TERMUX_PKG_SRCURL)" >&2
-			continue
-		fi
-		sed -i "s|^TERMUX_PKG_SRCURL=.*|TERMUX_PKG_SRCURL=\"$url\"|" "$b"
-		echo "srcurl override: $pkg -> $(grep '^TERMUX_PKG_SRCURL=' "$b")"
-	done < "$ovr"
-fi
+# Backup download sources: wrap upstream termux_download (see cm-download.sh).
+here="$(dirname "$(realpath "$0")")"
+dl="$1/scripts/build/termux_download.sh"
+grep -q '^termux_download() {$' "$dl" || { echo "patch.sh: termux_download() not found in $dl" >&2; exit 1; }
+sed -i 's/^termux_download() {$/__cm_orig_termux_download() {/' "$dl"
+python3 - "$dl" "$here/cm-download.sh" <<'PY'
+import sys
+dl, wrap = sys.argv[1], open(sys.argv[2]).read()
+s = open(dl).read()
+marker = "# Make script standalone"
+i = s.find(marker)
+s = (s[:i] + wrap + "\n" + s[i:]) if i >= 0 else (s + "\n" + wrap)
+open(dl, "w").write(s)
+PY
+mkdir -p "$1/.cm"
+cp "$here/source-mirrors.txt" "$1/.cm/source-mirrors.txt"
+[ -n "${CM_SRC_CACHE_URL:-}" ] && echo "$CM_SRC_CACHE_URL" > "$1/.cm/srccache-url"
+bash -n "$dl"
+echo "backup download sources installed"
 
 # Validate with upstream's own validator.
 bash -c ". '$f' >/dev/null && echo \"prefix: \$TERMUX__PREFIX\""

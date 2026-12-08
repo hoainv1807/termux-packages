@@ -23,3 +23,12 @@ echo "deb [trusted=yes] https://github.com/hoainv1807/termux-packages/releases/d
   > $PREFIX/etc/apt/sources.list.d/codemobile.list
 apt update && apt install <pkg>
 ```
+
+## Backup source hosts
+
+If a package's upstream source host is down, `cm-download.sh` (patched into
+`scripts/build/termux_download.sh` by `patch.sh`) tries, in order and only when
+`build.sh` pins a SHA256: entries in [`source-mirrors.txt`](source-mirrors.txt),
+our own `sources` release (every tarball fetched by CI is cached there by SHA256),
+the other GNU mirrors, `tarballs.nixos.org/sha256/<hash>`, and
+`distfiles.alpinelinux.org`. The checksum is always enforced.

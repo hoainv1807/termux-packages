@@ -1,0 +1,10 @@
+# Extra BACKUP source URLs, tried only when a package's primary TERMUX_PKG_SRCURL
+# fails. Format: <package> <url>   ($TERMUX_PKG_VERSION is expanded).
+# Several lines per package are allowed and tried in order. The SHA256 from
+# build.sh is always enforced, so a mirror cannot change the source.
+# Generic backups that need no entry here (see cm-download.sh): our own
+# "sources" release cache, other GNU mirrors, tarballs.nixos.org (by sha256),
+# distfiles.alpinelinux.org (by file name).
+
+nano https://ftp.gnu.org/gnu/nano/nano-$TERMUX_PKG_VERSION.tar.xz
+nano https://mirrors.kernel.org/gnu/nano/nano-$TERMUX_PKG_VERSION.tar.xz

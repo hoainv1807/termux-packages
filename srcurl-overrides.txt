@@ -1,7 +1,0 @@
-# Replacement source URLs for packages whose upstream host is down.
-# Format: <package> <url>   ($TERMUX_PKG_VERSION is expanded by build.sh as usual)
-# The build still verifies TERMUX_PKG_SHA256, so a mirror can't change the source.
-# Remove a line once the original host works again.
-
-# nano-editor.org down since 2026-12-08; GNU mirror serves the identical tarball.
-nano https://ftp.gnu.org/gnu/nano/nano-$TERMUX_PKG_VERSION.tar.xz
