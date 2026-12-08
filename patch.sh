@@ -20,5 +20,21 @@ sub __TERMUX_BUILD_PROPS__VALIDATE_TERMUX_PREFIX_USR_MERGE_FORMAT true false
 sub TERMUX_APP__PACKAGE_NAME com.termux dev.codemobile.debug
 sub TERMUX__PREFIX_SUBDIR usr prefix
 
+# Source URL overrides (srcurl-overrides.txt next to this script).
+ovr="$(dirname "$(realpath "$0")")/srcurl-overrides.txt"
+if [ -f "$ovr" ]; then
+	while read -r pkg url; do
+		pkg="${pkg%%#*}"
+		[ -z "$pkg" ] && continue
+		b=$(ls "$1"/*/"$pkg"/build.sh 2>/dev/null | head -1 || true)
+		if [ -z "$b" ] || ! grep -q '^TERMUX_PKG_SRCURL=' "$b"; then
+			echo "patch.sh: override for '$pkg' skipped (no single-line TERMUX_PKG_SRCURL)" >&2
+			continue
+		fi
+		sed -i "s|^TERMUX_PKG_SRCURL=.*|TERMUX_PKG_SRCURL=\"$url\"|" "$b"
+		echo "srcurl override: $pkg -> $(grep '^TERMUX_PKG_SRCURL=' "$b")"
+	done < "$ovr"
+fi
+
 # Validate with upstream's own validator.
 bash -c ". '$f' >/dev/null && echo \"prefix: \$TERMUX__PREFIX\""
