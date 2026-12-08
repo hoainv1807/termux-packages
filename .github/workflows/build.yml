@@ -144,6 +144,17 @@ jobs:
           for f in new/*.deb; do rebuilt[$(dpkg-deb -f "$f" Package)]=1; done
           echo "newly built: ${#rebuilt[@]}"
           R=(-R "$GITHUB_REPOSITORY")
+          # One request at a time with backoff: bulk parallel uploads trip GitHub's
+          # secondary (content-creation) rate limit (HTTP 403) after ~180 assets.
+          gh_retry() {
+            local t
+            for t in 1 2 3 4 5 6 7 8; do
+              "$@" && { sleep 1; return 0; }
+              echo "retry $t: $*" >&2; sleep $((t * 30))
+            done
+            return 1
+          }
+          upload() { local f; for f in "$@"; do gh_retry gh release upload "$TAG" "$f" "${R[@]}" --clobber || return 1; done; }
           if [ ${#rebuilt[@]} -gt 0 ]; then
             # Published debs: keep unless superseded or no longer in the closure.
             for f in pub/*.deb; do
@@ -162,16 +173,16 @@ jobs:
             mv ../Release Release
             grep -c '^Package:' Packages
             # 1) new debs, 2) index, 3) drop stale debs.
-            gh release upload "$TAG" ../new/*.deb "${R[@]}" --clobber
-            gh release upload "$TAG" Packages Packages.gz Release "${R[@]}" --clobber
+            upload ../new/*.deb
+            upload Packages Packages.gz Release
             gh release view "$TAG" "${R[@]}" --json assets -q '.assets[].name' | grep '\.deb$' | while read -r a; do
-              [ -f "$a" ] || gh release delete-asset "$TAG" "$a" "${R[@]}" -y
+              [ -f "$a" ] || gh_retry gh release delete-asset "$TAG" "$a" "${R[@]}" -y
             done
             cd ..
           fi
           # 4) manifest last, and only when every package built: it marks the repo as current.
           if [ -f build-complete ] && [ ! -s failed.txt ]; then
-            gh release upload "$TAG" manifest.txt "${R[@]}" --clobber
+            upload manifest.txt
           else
             echo "Some packages failed or the build was cut short; manifest not updated, next run resumes."
           fi
