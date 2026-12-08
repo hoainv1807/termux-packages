@@ -2,7 +2,10 @@ name: build-codemobile
 
 # Builds the packages in packages.txt (+ their dependencies) from the LATEST
 # upstream termux/termux-packages, re-targeted at the CodeMobile prefix, and
-# publishes them as a flat apt repo in the "repo" release of this repository.
+# publishes them as a flat apt repo, one per app id (matrix below):
+#   dev.codemobile.debug -> release "repo",  dev.codemobile -> release "repo-release".
+# Each repo release also carries bootstrap-aarch64.zip, made from that repo by
+# upstream's generate-bootstraps.sh once the bootstrap set (tier 0) is built.
 #
 # Incremental: published .debs whose version is still current are re-installed
 # into the builder and marked built, so only changed packages are compiled.
@@ -24,17 +27,28 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: build-codemobile
-  cancel-in-progress: false
-
 env:
   ARCH: aarch64
-  TAG: repo
   GH_TOKEN: ${{ github.token }}
+  # Added to upstream's bootstrap set (generate-bootstraps.sh --add).
+  BOOTSTRAP_ADD: git,openssh,rsync,nodejs-lts
 
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: dev.codemobile.debug
+            tag: repo
+          - app: dev.codemobile
+            tag: repo-release
+    concurrency:
+      group: build-codemobile-${{ matrix.app }}
+      cancel-in-progress: false
+    env:
+      CM_APP_ID: ${{ matrix.app }}
+      TAG: ${{ matrix.tag }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
     steps:
@@ -57,11 +71,11 @@ jobs:
         run: |
           {
             bash cfg/manifest.sh tp cfg/packages.txt "$ARCH"
-            echo "recipe=$(cat cfg/*.sh cfg/*.txt cfg/.github/workflows/build.yml | sha256sum | cut -c1-16)"
+            echo "recipe=$(cat cfg/*.sh cfg/*.txt cfg/patches/*.patch cfg/.github/workflows/build.yml | sha256sum | cut -c1-16)"
           } > manifest.txt
           cat manifest.txt
           if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "CodeMobile apt repo" --notes-file cfg/RELEASE_NOTES.md
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "CodeMobile apt repo ($CM_APP_ID)" --notes-file cfg/RELEASE_NOTES.md
           fi
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p manifest.txt -O old-manifest.txt 2>/dev/null || : > old-manifest.txt
           if [ "${{ inputs.force }}" = "true" ] || ! cmp -s manifest.txt old-manifest.txt; then
@@ -115,7 +129,7 @@ jobs:
           . ../cfg/lib.sh
           mapfile -t pkgs < <(cm_list ../cfg/packages.txt)
           : > ../failed.txt
-          # Live progress for anyone: curl -sL .../releases/download/repo/status.txt
+          # Live progress for anyone: curl -sL .../releases/download/$TAG/status.txt
           st=../status.txt; n=${#pkgs[@]}; i=0
           echo "run ${{ github.run_id }} started $(date -u +%FT%TZ), $n packages" > "$st"
           status() { cp "$st" ../status.up.txt; echo "$1" >> ../status.up.txt
@@ -201,6 +215,48 @@ jobs:
             echo "Some packages failed or the build was cut short; manifest not updated, next run resumes."
           fi
 
+      # bootstrap-aarch64.zip from this repo: upstream generate-bootstraps.sh reads
+      # dists/stable/main/binary-aarch64/Packages and the debs from a local server.
+      # Remade whenever the repo changed (or the zip is missing); a missing bootstrap
+      # package only warns, the zip appears once tier 0 is fully built.
+      - name: Bootstrap zip
+        if: always() && steps.cmp.outputs.build == 'true'
+        run: |
+          R=(-R "$GITHUB_REPOSITORY")
+          shopt -s nullglob
+          have=$(gh release view "$TAG" "${R[@]}" --json assets -q '.assets[].name')
+          mkdir -p bs/dists/stable/main/binary-$ARCH
+          if [ -f repo/Packages ]; then
+            cp repo/*.deb bs/
+            cp repo/Packages bs/dists/stable/main/binary-$ARCH/Packages
+          elif ! grep -qx "bootstrap-$ARCH.zip" <<< "$have"; then
+            debs=(pub/*.deb)
+            [ ${#debs[@]} -gt 0 ] || { echo "no debs yet"; exit 0; }
+            cp "${debs[@]}" bs/
+            (cd bs && dpkg-scanpackages --multiversion . /dev/null | sed 's|^Filename: \./|Filename: |') > bs/dists/stable/main/binary-$ARCH/Packages
+          else
+            echo "repo unchanged and bootstrap-$ARCH.zip present"; exit 0
+          fi
+          (cd bs && exec python3 -m http.server 18080 --bind 127.0.0.1 >/dev/null 2>&1) &
+          srv=$!
+          for t in 1 2 3 4 5 6 7 8 9 10; do curl -sf http://127.0.0.1:18080/ >/dev/null && break; sleep 1; done
+          cd tp
+          rm -f bootstrap-$ARCH.zip
+          if ./scripts/generate-bootstraps.sh -r http://127.0.0.1:18080 --architectures "$ARCH" --add "$BOOTSTRAP_ADD" && [ -f bootstrap-$ARCH.zip ]; then
+            kill $srv || true
+            sha256sum bootstrap-$ARCH.zip | tee bootstrap-$ARCH.zip.sha256
+            ls -l bootstrap-$ARCH.zip
+            for f in bootstrap-$ARCH.zip bootstrap-$ARCH.zip.sha256; do
+              for t in 1 2 3 4 5 6; do
+                gh release upload "$TAG" "$f" "${R[@]}" --clobber && break
+                echo "retry $t $f"; sleep $((t * 30))
+              done
+            done
+          else
+            kill $srv || true
+            echo "::warning::bootstrap-$ARCH.zip not made (bootstrap set not fully built yet?)"
+          fi
+
       # Every verified source tarball downloaded this run (tp/output/.cm-srccache/<sha256>)
       # goes to the "sources" release; cm-download.sh uses it as a backup host.
       - name: Cache sources
@@ -220,6 +276,8 @@ jobs:
             grep -qx "${f##*/}" <<< "$have" && continue
             for t in 1 2 3 4 5 6; do
               gh release upload sources "$f" "${R[@]}" && break
+              # The other matrix job may have uploaded it meanwhile.
+              gh release view sources "${R[@]}" --json assets -q '.assets[].name' | grep -qx "${f##*/}" && break
               echo "retry $t ${f##*/}"; sleep $((t * 30))
             done
             n=$((n + 1)); sleep 1

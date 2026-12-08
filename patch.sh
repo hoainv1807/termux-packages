@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 # Re-target an upstream termux-packages checkout at the CodeMobile app:
-#   app package  dev.codemobile.debug
-#   prefix       /data/data/dev.codemobile.debug/files/prefix   (not .../files/usr)
-# Usage: patch.sh <termux-packages dir>
-# Fails loudly if upstream changed properties.sh so a line no longer matches.
+#   app package  $CM_APP_ID (dev.codemobile.debug or dev.codemobile; default the debug app)
+#   prefix       /data/data/$CM_APP_ID/files/prefix   (not .../files/usr)
+# and apply the recipe patches in patches/.
+# Usage: CM_APP_ID=<app id> patch.sh <termux-packages dir>
+# Fails loudly if upstream changed properties.sh or a recipe so a patch no longer applies.
 set -euo pipefail
 f="$1/scripts/properties.sh"
+app="${CM_APP_ID:-dev.codemobile.debug}"
+case "$app" in
+	dev.codemobile|dev.codemobile.debug) ;;
+	*) echo "patch.sh: unknown app id '$app'" >&2; exit 1 ;;
+esac
 
 sub() { # <var> <old> <new>
 	local line_old="$1=\"$2\"" line_new="$1=\"$3\""
@@ -17,11 +23,25 @@ sub() { # <var> <old> <new>
 }
 
 sub __TERMUX_BUILD_PROPS__VALIDATE_TERMUX_PREFIX_USR_MERGE_FORMAT true false
-sub TERMUX_APP__PACKAGE_NAME com.termux dev.codemobile.debug
+sub TERMUX_APP__PACKAGE_NAME com.termux "$app"
 sub TERMUX__PREFIX_SUBDIR usr prefix
 
-# Backup download sources: wrap upstream termux_download (see cm-download.sh).
 here="$(dirname "$(realpath "$0")")"
+
+# Recipe patches (git without Tcl/Tk; termux-tools built for the app's paths).
+# A patched package gets its revision raised by 100, so its version never equals
+# upstream's and a deb built from the unpatched recipe is never reused for it.
+git -C "$1" apply "$here"/patches/*.patch
+for d in $(sed -n 's|^diff --git a/packages/\([^/]*\)/.*|\1|p' "$here"/patches/*.patch | sort -u); do
+	cat >> "$1/packages/$d/build.sh" <<'REV'
+
+# CodeMobile: recipe patched (patches/*.patch in the codemobile branch).
+TERMUX_PKG_REVISION=$(( ${TERMUX_PKG_REVISION:-0} + 100 ))
+REV
+	echo "patched recipe: $d"
+done
+
+# Backup download sources: wrap upstream termux_download (see cm-download.sh).
 dl="$1/scripts/build/termux_download.sh"
 grep -q '^termux_download() {$' "$dl" || { echo "patch.sh: termux_download() not found in $dl" >&2; exit 1; }
 sed -i 's/^termux_download() {$/__cm_orig_termux_download() {/' "$dl"

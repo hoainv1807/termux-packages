@@ -4,19 +4,33 @@ This branch (`codemobile`) holds only the build recipe, not a copy of termux-pac
 Each run of [`.github/workflows/build.yml`](.github/workflows/build.yml):
 
 1. checks out the latest `termux/termux-packages` master;
-2. applies [`patch.sh`](patch.sh): app `dev.codemobile.debug`, prefix `.../files/prefix`
-   (usr-merge validation off);
+2. applies [`patch.sh`](patch.sh): app `$CM_APP_ID`, prefix `.../files/prefix`
+   (usr-merge validation off), and the recipe patches in [`patches/`](patches)
+   (git without Tcl/Tk; termux-tools built for the app's paths). A patched package's
+   revision is raised by 100 so it never shares a version with upstream's;
 3. computes the versions of every package in [`packages.txt`](packages.txt) plus its
    dependency closure ([`manifest.sh`](manifest.sh)) and compares them with the
    `manifest.txt` of the `repo` release;
 4. if anything changed (or the run is forced), builds in the official Docker builder and
-   publishes the `.deb`s + `Packages`/`Release` as assets of the `repo` release.
+   publishes the `.deb`s + `Packages`/`Release` as assets of the app's release;
+5. makes `bootstrap-aarch64.zip` (+ `.sha256`) from that repo with upstream's
+   `generate-bootstraps.sh --add git,openssh,rsync,nodejs-lts` and uploads it to the
+   same release. It appears once the bootstrap set (tier 0 of `packages.txt`) is built.
+
+The job runs once per app id:
+
+| App id | Release | Bootstrap |
+|---|---|---|
+| `dev.codemobile.debug` | [`repo`](../../releases/tag/repo) | `releases/download/repo/bootstrap-aarch64.zip` |
+| `dev.codemobile` | [`repo-release`](../../releases/tag/repo-release) | `releases/download/repo-release/bootstrap-aarch64.zip` |
+
+Progress of a running build: `releases/download/<release>/status.txt`.
 
 Schedule: daily 01:23 UTC; also on every push to this branch and on manual dispatch.
 
 Add a package: append it to `packages.txt` and push.
 
-On the device:
+On the device (debug app; use `repo-release` for `dev.codemobile`):
 
 ```sh
 echo "deb [trusted=yes] https://github.com/hoainv1807/termux-packages/releases/download/repo ./" \

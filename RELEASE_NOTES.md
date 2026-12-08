@@ -1,5 +1,7 @@
 Flat apt repo of Termux packages rebuilt for the CodeMobile app
-(prefix `/data/data/dev.codemobile.debug/files/prefix`, aarch64).
+(prefix `/data/data/<app id>/files/prefix`, aarch64; the app id is in this release's title:
+`repo` is `dev.codemobile.debug`, `repo-release` is `dev.codemobile`).
+`bootstrap-aarch64.zip` is the app's bootstrap, made from this repo.
 Built automatically by `.github/workflows/build.yml` on the `codemobile` branch.
 
 ```sh

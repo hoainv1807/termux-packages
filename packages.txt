@@ -3,6 +3,45 @@
 # Dependencies are built automatically. A run that times out publishes what it
 # finished; the next run (daily, or manual dispatch) continues from there.
 
+# --- tier 0: the bootstrap set ------------------------------------------------
+# Everything generate-bootstraps.sh pulls (plus BOOTSTRAP_ADD in build.yml), so
+# bootstrap-aarch64.zip can be made as soon as these are built.
+apt
+bash
+bzip2
+command-not-found
+coreutils
+curl
+dash
+diffutils
+findutils
+gawk
+grep
+gzip
+less
+procps
+psmisc
+sed
+tar
+termux-core
+termux-exec
+termux-keyring
+termux-tools
+util-linux
+xz-utils
+ed
+debianutils
+dos2unix
+inetutils
+lsof
+nano
+net-tools
+patch
+unzip
+git
+openssh
+rsync
+
 # --- tier 1: small CLI tools -------------------------------------------------
 jq
 tree
