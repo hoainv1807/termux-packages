@@ -3,7 +3,11 @@ name: build-codemobile
 # Builds the packages in packages.txt (+ their dependencies) from the LATEST
 # upstream termux/termux-packages, re-targeted at the CodeMobile prefix, and
 # publishes them as a flat apt repo in the "repo" release of this repository.
-# Runs daily; builds only when a version in the dependency closure changed.
+#
+# Incremental: published .debs whose version is still current are re-installed
+# into the builder and marked built, so only changed packages are compiled.
+# Packages build one by one in packages.txt order (small first); a failure or a
+# timeout still publishes everything built so far, and the next run resumes.
 
 on:
   schedule:
@@ -11,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: Rebuild even if no version changed
+        description: Run the build step even if no version changed
         type: boolean
         default: false
   push:
@@ -51,7 +55,7 @@ jobs:
         run: |
           {
             bash cfg/manifest.sh tp cfg/packages.txt "$ARCH"
-            echo "recipe=$(cat cfg/patch.sh cfg/packages.txt cfg/.github/workflows/build.yml | sha256sum | cut -c1-16)"
+            echo "recipe=$(cat cfg/*.sh cfg/packages.txt cfg/.github/workflows/build.yml | sha256sum | cut -c1-16)"
           } > manifest.txt
           cat manifest.txt
           if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -65,40 +69,94 @@ jobs:
             echo "No version changes; nothing to build."
           fi
 
-      - name: Build
+      - name: Download published debs
+        if: steps.cmp.outputs.build == 'true'
+        run: |
+          mkdir -p pub
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.deb' -D pub 2>/dev/null || true
+          ls pub | wc -l
+
+      - name: Free disk space
+        if: steps.cmp.outputs.build == 'true'
+        working-directory: tp
+        run: ./scripts/free-space.sh || true
+
+      - name: Seed builder with current debs
         if: steps.cmp.outputs.build == 'true'
         working-directory: tp
         run: |
-          mapfile -t pkgs < <(sed 's/#.*//; s/[[:space:]]//g; /^$/d' ../cfg/packages.txt)
-          # No sudo inside the container: the restricted AppArmor profile makes it panic.
-          # The image already owns /data as builder (uid 1001 == runner uid), so the new
-          # /data/data/dev.codemobile.debug prefix is created by build-package.sh itself.
-          ./scripts/run-docker.sh ./build-package.sh -C -a "$ARCH" "${pkgs[@]}"
-          ls -la output
+          mkdir -p .cm/debs
+          cp ../cfg/lib.sh ../cfg/seed.sh ../manifest.txt .cm/
+          cp ../pub/*.deb .cm/debs/ 2>/dev/null || true
+          ./scripts/run-docker.sh bash .cm/seed.sh .cm/debs .cm/manifest.txt
+
+      - name: Build (one package at a time, in packages.txt order)
+        if: steps.cmp.outputs.build == 'true'
+        timeout-minutes: 300
+        working-directory: tp
+        run: |
+          . ../cfg/lib.sh
+          mapfile -t pkgs < <(cm_list ../cfg/packages.txt)
+          : > ../failed.txt
+          for pd in "${pkgs[@]}"; do
+            p=${pd##*/}
+            echo "::group::build $p"
+            start=$(date +%s)
+            if ./scripts/run-docker.sh ./build-package.sh -C -a "$ARCH" "$p"; then
+              echo "OK $p ($(( $(date +%s) - start ))s)"
+            else
+              echo "FAILED $p"; echo "$p" >> ../failed.txt
+            fi
+            echo "::endgroup::"
+          done
+          touch ../build-complete
+          ls output | wc -l
+          if [ -s ../failed.txt ]; then echo "::error::failed: $(tr '\n' ' ' < ../failed.txt)"; exit 1; fi
 
       - name: Publish to release
-        if: steps.cmp.outputs.build == 'true'
+        if: always() && steps.cmp.outputs.build == 'true'
         run: |
+          cd tp; . ../cfg/lib.sh; cd ..
           command -v apt-ftparchive >/dev/null || sudo apt-get install -y -qq apt-utils dpkg-dev
-          mkdir repo
+          declare -A keep=()
+          while IFS='=' read -r n _; do keep[$n]=1; done < manifest.txt
+          mkdir -p repo new
           shopt -s nullglob
-          debs=(tp/output/*.deb)
-          [ ${#debs[@]} -gt 0 ] || { echo "no .deb produced"; exit 1; }
           # Release asset names only keep [A-Za-z0-9._-]; name files so Filename == asset name.
-          for f in "${debs[@]}"; do cp "$f" "repo/$(basename "$f" | sed 's/[^A-Za-z0-9._-]/_/g')"; done
-          cd repo
-          dpkg-scanpackages --multiversion . /dev/null | sed 's|^Filename: \./|Filename: |' > Packages
-          gzip -9k Packages
-          apt-ftparchive -o APT::FTPArchive::Release::Origin=codemobile \
-                         -o APT::FTPArchive::Release::Label=codemobile release . > ../Release
-          mv ../Release Release
-          cat Packages
+          safe() { basename "$1" | sed 's/[^A-Za-z0-9._-]/_/g'; }
+          for f in tp/output/*.deb; do cp "$f" "new/$(safe "$f")"; done
+          declare -A rebuilt=()
+          for f in new/*.deb; do rebuilt[$(dpkg-deb -f "$f" Package)]=1; done
+          echo "newly built: ${#rebuilt[@]}"
           R=(-R "$GITHUB_REPOSITORY")
-          # 1) new debs, 2) index, 3) drop stale debs, 4) manifest last (marks success).
-          gh release upload "$TAG" *.deb "${R[@]}" --clobber
-          gh release upload "$TAG" Packages Packages.gz Release "${R[@]}" --clobber
-          gh release view "$TAG" "${R[@]}" --json assets -q '.assets[].name' | grep '\.deb$' | while read -r a; do
-            [ -f "$a" ] || gh release delete-asset "$TAG" "$a" "${R[@]}" -y
-          done
-          cp ../manifest.txt .
-          gh release upload "$TAG" manifest.txt "${R[@]}" --clobber
+          if [ ${#rebuilt[@]} -gt 0 ]; then
+            # Published debs: keep unless superseded or no longer in the closure.
+            for f in pub/*.deb; do
+              p=$(dpkg-deb -f "$f" Package)
+              [ -n "${rebuilt[$p]:-}" ] && continue
+              parent=$(cd tp && cm_pkg_dir "$p") || continue
+              [ -n "${keep[${parent##*/}]:-}" ] || continue
+              cp "$f" repo/
+            done
+            cp new/*.deb repo/
+            cd repo
+            dpkg-scanpackages --multiversion . /dev/null | sed 's|^Filename: \./|Filename: |' > Packages
+            gzip -9k Packages
+            apt-ftparchive -o APT::FTPArchive::Release::Origin=codemobile \
+                           -o APT::FTPArchive::Release::Label=codemobile release . > ../Release
+            mv ../Release Release
+            grep -c '^Package:' Packages
+            # 1) new debs, 2) index, 3) drop stale debs.
+            gh release upload "$TAG" ../new/*.deb "${R[@]}" --clobber
+            gh release upload "$TAG" Packages Packages.gz Release "${R[@]}" --clobber
+            gh release view "$TAG" "${R[@]}" --json assets -q '.assets[].name' | grep '\.deb$' | while read -r a; do
+              [ -f "$a" ] || gh release delete-asset "$TAG" "$a" "${R[@]}" -y
+            done
+            cd ..
+          fi
+          # 4) manifest last, and only when every package built: it marks the repo as current.
+          if [ -f build-complete ] && [ ! -s failed.txt ]; then
+            gh release upload "$TAG" manifest.txt "${R[@]}" --clobber
+          else
+            echo "Some packages failed or the build was cut short; manifest not updated, next run resumes."
+          fi

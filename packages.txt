@@ -1,2 +1,69 @@
-# Packages to build for CodeMobile (one per line; dependencies are built automatically).
+# Packages to build for CodeMobile, built IN THIS ORDER (small first).
+# One name per line; subpackage names are fine (curl -> libcurl, clang -> libllvm).
+# Dependencies are built automatically. A run that times out publishes what it
+# finished; the next run (daily, or manual dispatch) continues from there.
+
+# --- tier 1: small CLI tools -------------------------------------------------
 jq
+tree
+which
+dos2unix
+bc
+less
+nano
+patch
+m4
+make
+pkg-config
+diffutils
+findutils
+grep
+sed
+gawk
+zip
+unzip
+file
+ncurses-utils
+procps
+htop
+lsof
+strace
+tmux
+rsync
+ninja
+sqlite
+
+# --- tier 2: network, VCS, build systems, editors, modern CLI ----------------
+curl
+wget
+openssh
+gnupg
+git
+autoconf
+automake
+libtool
+bison
+flex
+cmake
+vim
+neovim
+fzf
+ripgrep
+fd
+bat
+gh
+lazygit
+
+# --- tier 3: language runtimes ------------------------------------------------
+perl
+lua54
+python
+python-pip
+ruby
+golang
+gdb
+nodejs-lts
+
+# --- tier 4: heavy toolchains (multi-hour each); enable one at a time ---------
+# rust
+# clang
