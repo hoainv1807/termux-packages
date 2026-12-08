@@ -201,14 +201,14 @@ jobs:
             echo "Some packages failed or the build was cut short; manifest not updated, next run resumes."
           fi
 
-      # Every verified source tarball downloaded this run (tp/.cm/srccache/<sha256>)
+      # Every verified source tarball downloaded this run (tp/output/.cm-srccache/<sha256>)
       # goes to the "sources" release; cm-download.sh uses it as a backup host.
       - name: Cache sources
         if: always() && steps.cmp.outputs.build == 'true'
         run: |
           R=(-R "$GITHUB_REPOSITORY")
           shopt -s nullglob
-          files=(tp/.cm/srccache/*)
+          files=(tp/output/.cm-srccache/*)
           echo "sources downloaded this run: ${#files[@]}"
           [ ${#files[@]} -gt 0 ] || exit 0
           gh release view sources "${R[@]}" >/dev/null 2>&1 || \

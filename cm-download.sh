@@ -2,13 +2,15 @@
 # Upstream's function is renamed __cm_orig_termux_download; this wrapper keeps
 # its behaviour for the primary URL and, only when that fails AND a SHA256 is
 # known, tries backup sources. Every file that ends up verified is copied to
-# .cm/srccache/<sha256> so CI can publish it to the "sources" release, which is
+# output/.cm-srccache/<sha256> so CI can publish it to the "sources" release, which is
 # itself backup #2 next time.
 
 __cm_dir() { echo "${TERMUX_SCRIPTDIR:-$(pwd)}/.cm"; }
 
 __cm_cache() { # <file> <sha256>
-	local d; d="$(__cm_dir)/srccache"
+	# Must live under output/: the builder's AppArmor profile denies writes
+	# anywhere else in the termux-packages checkout.
+	local d; d="${TERMUX_SCRIPTDIR:-$(pwd)}/output/.cm-srccache"
 	[[ "$2" =~ ^[0-9a-f]{64}$ ]] || return 0
 	[ -f "$1" ] || return 0
 	[ "$(stat -c %s "$1" 2>/dev/null || echo 0)" -lt 2000000000 ] || return 0
