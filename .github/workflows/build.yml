@@ -70,7 +70,9 @@ jobs:
         working-directory: tp
         run: |
           mapfile -t pkgs < <(sed 's/#.*//; s/[[:space:]]//g; /^$/d' ../cfg/packages.txt)
-          ./scripts/run-docker.sh sudo chown -R builder:builder /data
+          # No sudo inside the container: the restricted AppArmor profile makes it panic.
+          # The image already owns /data as builder (uid 1001 == runner uid), so the new
+          # /data/data/dev.codemobile.debug prefix is created by build-package.sh itself.
           ./scripts/run-docker.sh ./build-package.sh -C -a "$ARCH" "${pkgs[@]}"
           ls -la output
 
