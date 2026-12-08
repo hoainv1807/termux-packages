@@ -48,7 +48,7 @@ __cm_alternates() { # <url> <sha256>
 
 __cm_fetch() { # <url> <dest> <sha256>  quick attempt, verified
 	local tmp; tmp="$2.cm-tmp"
-	curl --fail --location --silent --show-error --connect-timeout 20 --retry 2 --retry-delay 5 \
+	curl --fail --location --silent --show-error --connect-timeout 10 --retry 2 --retry-delay 5 \
 		--speed-limit 1000 --speed-time 60 --output "$tmp" "$1" || { rm -f "$tmp"; return 1; }
 	if [ "$(sha256sum "$tmp" | cut -d' ' -f1)" != "$3" ]; then
 		echo "cm: checksum mismatch from $1" 1>&2; rm -f "$tmp"; return 1

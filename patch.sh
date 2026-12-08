@@ -25,6 +25,11 @@ here="$(dirname "$(realpath "$0")")"
 dl="$1/scripts/build/termux_download.sh"
 grep -q '^termux_download() {$' "$dl" || { echo "patch.sh: termux_download() not found in $dl" >&2; exit 1; }
 sed -i 's/^termux_download() {$/__cm_orig_termux_download() {/' "$dl"
+# Primary host: 3 attempts total (curl --retry 2), 10 s connect timeout, no extra
+# 60 s retry rounds, so a dead host falls through to the backups in ~40 s.
+sed -i 's/--retry 5 /--retry 2 /; s/--connect-timeout 30 /--connect-timeout 10 /; s/^\(\t*\)local retry=2$/\1local retry=0/' "$dl"
+grep -q -- '--retry 2 ' "$dl" && grep -q -- '--connect-timeout 10 ' "$dl" && grep -q 'local retry=0' "$dl" || {
+	echo "patch.sh: could not shorten primary retries in $dl (upstream changed it)" >&2; exit 1; }
 python3 - "$dl" "$here/cm-download.sh" <<'PY'
 import sys
 dl, wrap = sys.argv[1], open(sys.argv[2]).read()
