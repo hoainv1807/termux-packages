@@ -13,6 +13,7 @@ declare -A want=()
 while IFS='=' read -r n v; do [ -n "$n" ] && want[$n]="$v"; done < "$manifest"
 
 markers=/data/data/.built-packages
+declare -A seeded_parents=()
 mkdir -p "$markers"
 seeded=0; stale=0
 shopt -s nullglob
@@ -26,6 +27,22 @@ for deb in "$debdir"/*.deb; do
 	fi
 	dpkg-deb --fsys-tarfile "$deb" | tar -x --no-overwrite-dir -C /
 	echo "$ver" > "$markers/$pkg"
+	seeded_parents[$parent_dir]=1
 	seeded=$((seeded+1))
 done
 echo "seed.sh: reused $seeded published debs, $stale stale/unknown"
+
+# build-package.sh skips a recipe by its own marker, so a subpackage deb that never
+# reached the release (a failed upload) would never be built again. Such a recipe
+# is built again: drop its marker.
+for dir in "${!seeded_parents[@]}"; do
+	for sub in "$dir"/*.subpackage.sh; do
+		name=$(basename "$sub" .subpackage.sh)
+		[ -e "$markers/$name" ] && continue
+		# Subpackages not made for this architecture.
+		if grep -Eq "^TERMUX_SUBPKG_EXCLUDED_ARCHES=.*${CM_ARCH:-aarch64}" "$sub"; then continue; fi
+		echo "seed.sh: ${dir##*/} rebuilt, its subpackage $name was not published"
+		rm -f "$markers/${dir##*/}"
+		break
+	done
+done

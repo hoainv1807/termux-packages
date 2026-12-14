@@ -216,7 +216,8 @@ jobs:
           fi
 
       # bootstrap-aarch64.zip from this repo: upstream generate-bootstraps.sh reads
-      # dists/stable/main/binary-aarch64/Packages and the debs from a local server.
+      # dists/stable/main/binary-aarch64/Packages and the debs through curl from a
+      # file:// URL. No local HTTP server: free-space.sh purges python3 from the runner.
       # Remade whenever the repo changed (or the zip is missing); a missing bootstrap
       # package only warns, the zip appears once tier 0 is fully built.
       - name: Bootstrap zip
@@ -237,13 +238,10 @@ jobs:
           else
             echo "repo unchanged and bootstrap-$ARCH.zip present"; exit 0
           fi
-          (cd bs && exec python3 -m http.server 18080 --bind 127.0.0.1 >/dev/null 2>&1) &
-          srv=$!
-          for t in 1 2 3 4 5 6 7 8 9 10; do curl -sf http://127.0.0.1:18080/ >/dev/null && break; sleep 1; done
+          repo_url="file://$PWD/bs"
           cd tp
           rm -f bootstrap-$ARCH.zip
-          if ./scripts/generate-bootstraps.sh -r http://127.0.0.1:18080 --architectures "$ARCH" --add "$BOOTSTRAP_ADD" && [ -f bootstrap-$ARCH.zip ]; then
-            kill $srv || true
+          if ./scripts/generate-bootstraps.sh -r "$repo_url" --architectures "$ARCH" --add "$BOOTSTRAP_ADD" && [ -f bootstrap-$ARCH.zip ]; then
             sha256sum bootstrap-$ARCH.zip | tee bootstrap-$ARCH.zip.sha256
             ls -l bootstrap-$ARCH.zip
             for f in bootstrap-$ARCH.zip bootstrap-$ARCH.zip.sha256; do
@@ -253,8 +251,7 @@ jobs:
               done
             done
           else
-            kill $srv || true
-            echo "::warning::bootstrap-$ARCH.zip not made (bootstrap set not fully built yet?)"
+            echo "::warning::bootstrap-$ARCH.zip not made (see the generate-bootstraps.sh output above)"
           fi
 
       # Every verified source tarball downloaded this run (tp/output/.cm-srccache/<sha256>)
