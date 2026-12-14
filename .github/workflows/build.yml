@@ -135,8 +135,8 @@ jobs:
           status() { cp "$st" ../status.up.txt; echo "$1" >> ../status.up.txt
                      cp ../status.up.txt ../up/status.txt; gh release upload "$TAG" ../up/status.txt -R "$GITHUB_REPOSITORY" --clobber >/dev/null 2>&1 || true; }
           mkdir -p ../up
-          for pd in "${pkgs[@]}"; do
-            p=${pd##*/}; i=$((i+1))
+          build() {
+            local p=$1 start
             echo "::group::build $p"
             status "NOW [$i/$n] $p since $(date -u +%T)"
             start=$(date +%s)
@@ -146,6 +146,25 @@ jobs:
               echo "FAILED [$i/$n] $p $(( $(date +%s) - start ))s" | tee -a "$st"; echo "$p" >> ../failed.txt
             fi
             echo "::endgroup::"
+          }
+          for pd in "${pkgs[@]}"; do
+            i=$((i+1)); build "${pd##*/}"
+          done
+          # build-package.sh goes down only into the dependencies of what it builds, so a
+          # stale dependency whose dependents are all current was never built again (the
+          # bootstrap of 2026-12-14 got libunbound 1.26.3 with a libngtcp2 that breaks it).
+          # Every recipe of the closure without a marker now (seed.sh marks current debs
+          # only, and the loop above marks what it built) is built.
+          ./scripts/run-docker.sh ls -1 /data/data/.built-packages 2>/dev/null | tr -d '\r' > ../markers.txt || : > ../markers.txt
+          rest=()
+          while IFS='=' read -r name _; do
+            [ -n "$name" ] && [ "$name" != recipe ] || continue
+            grep -qxF "$name" ../markers.txt || rest+=("$name")
+          done < ../manifest.txt
+          echo "closure recipes without a marker: ${#rest[@]} ${rest[*]}"
+          n=$((n + ${#rest[@]}))
+          for p in "${rest[@]}"; do
+            i=$((i+1)); build "$p"
           done
           status "DONE $(date -u +%FT%TZ)"
           touch ../build-complete
