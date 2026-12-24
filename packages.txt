@@ -109,4 +109,6 @@ clang
 lld
 build-essential
 rust
+rust-src
+rust-analyzer
 openjdk-17
