@@ -101,6 +101,12 @@ golang
 gdb
 nodejs-lts
 
-# --- tier 4: heavy toolchains (multi-hour each); enable one at a time ---------
-# rust
-# clang
+# --- tier 4: heavy toolchains (multi-hour each) -------------------------------
+# In this order: binutils is small; clang (libllvm, lld) is the longest; rust
+# and openjdk-17 come after it. A run that times out resumes on the next one.
+binutils
+clang
+lld
+build-essential
+rust
+openjdk-17
