@@ -6,7 +6,8 @@ Each run of [`.github/workflows/build.yml`](.github/workflows/build.yml):
 1. checks out the latest `termux/termux-packages` master;
 2. applies [`patch.sh`](patch.sh): app `$CM_APP_ID`, prefix `.../files/prefix`
    (usr-merge validation off), and the recipe patches in [`patches/`](patches)
-   (git without Tcl/Tk; termux-tools built for the app's paths). A patched package's
+   (git without Tcl/Tk; termux-tools built for the app's paths; libxt's host tool
+   built without the prefix's headers). A patched package's
    revision is raised by 100 so it never shares a version with upstream's;
 3. computes the versions of every package in [`packages.txt`](packages.txt) plus its
    dependency closure ([`manifest.sh`](manifest.sh)) and compares them with the

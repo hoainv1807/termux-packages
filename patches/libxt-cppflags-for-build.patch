@@ -1,0 +1,13 @@
+diff --git a/packages/libxt/build.sh b/packages/libxt/build.sh
+index 66baaab..b41525b 100644
+--- a/packages/libxt/build.sh
++++ b/packages/libxt/build.sh
+@@ -17,5 +17,8 @@ ac_cv_path_RAWCPP=/usr/bin/cpp
+ 
+ termux_step_pre_configure() {
+ 	export CFLAGS_FOR_BUILD=" "
++	# CodeMobile: without it configure takes CPPFLAGS (the -isystem of the prefix's
++	# Android headers) for the host's makestrs, which then does not compile.
++	export CPPFLAGS_FOR_BUILD=" "
+ 	export LDFLAGS_FOR_BUILD=" "
+ }
