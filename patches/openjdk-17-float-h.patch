@@ -3,21 +3,28 @@ new file mode 100644
 index 0000000..426eaa1
 --- /dev/null
 +++ b/packages/openjdk-17/0043-jvmFlagAccess-include-float.h.patch
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,24 @@
 +From: CodeMobile
 +Subject: [PATCH] jvmFlagAccess.cpp: include float.h for DBL_MIN and DBL_MAX
 +
-+The headers of the NDK no longer bring <float.h> in through the others.
++The headers of the NDK no longer bring <float.h> in through the others, and the
++<float.h> found first may not define them, so fall back on the compiler's own.
 +---
 +diff --git a/src/hotspot/share/runtime/flags/jvmFlagAccess.cpp b/src/hotspot/share/runtime/flags/jvmFlagAccess.cpp
 +index 9baf907..79a2a9f 100644
 +--- a/src/hotspot/share/runtime/flags/jvmFlagAccess.cpp
 ++++ b/src/hotspot/share/runtime/flags/jvmFlagAccess.cpp
-+@@ -32,6 +32,7 @@
++@@ -32,6 +32,13 @@
 + #include "runtime/os.hpp"
 + #include "utilities/macros.hpp"
 + #include "utilities/ostream.hpp"
 ++#include <float.h>
+++#ifndef DBL_MIN
+++#define DBL_MIN __DBL_MIN__
+++#endif
+++#ifndef DBL_MAX
+++#define DBL_MAX __DBL_MAX__
+++#endif
 + 
 + template<typename T, typename EVENT>
 + static void trace_flag_changed(JVMFlag* flag, const T old_value, const T new_value, const JVMFlagOrigin origin) {
