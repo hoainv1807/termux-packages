@@ -1,24 +1,32 @@
-diff --git a/packages/openjdk-17/0043-jvmFlagAccess-include-float.h.patch b/packages/openjdk-17/0043-jvmFlagAccess-include-float.h.patch
+diff --git a/packages/openjdk-17/0043-hotspot-float-limits.patch b/packages/openjdk-17/0043-hotspot-float-limits.patch
 new file mode 100644
-index 0000000..426eaa1
 --- /dev/null
-+++ b/packages/openjdk-17/0043-jvmFlagAccess-include-float.h.patch
-@@ -0,0 +1,24 @@
++++ b/packages/openjdk-17/0043-hotspot-float-limits.patch
+@@ -0,0 +1,33 @@
 +From: CodeMobile
-+Subject: [PATCH] jvmFlagAccess.cpp: include float.h for DBL_MIN and DBL_MAX
++Subject: [PATCH] hotspot: DBL_MIN, DBL_MAX, FLT_MIN and FLT_MAX for every file
 +
 +The headers of the NDK no longer bring <float.h> in through the others, and the
-+<float.h> found first may not define them, so fall back on the compiler's own.
++<float.h> found first may not define them (jvmFlagAccess.cpp, then jvmFlagLimit.cpp
++failed), so globalDefinitions.hpp, which all of hotspot includes, falls back on the
++compiler's own.
 +---
-+diff --git a/src/hotspot/share/runtime/flags/jvmFlagAccess.cpp b/src/hotspot/share/runtime/flags/jvmFlagAccess.cpp
-+index 9baf907..79a2a9f 100644
-+--- a/src/hotspot/share/runtime/flags/jvmFlagAccess.cpp
-++++ b/src/hotspot/share/runtime/flags/jvmFlagAccess.cpp
-+@@ -32,6 +32,13 @@
-+ #include "runtime/os.hpp"
-+ #include "utilities/macros.hpp"
-+ #include "utilities/ostream.hpp"
++diff --git a/src/hotspot/share/utilities/globalDefinitions.hpp b/src/hotspot/share/utilities/globalDefinitions.hpp
++--- a/src/hotspot/share/utilities/globalDefinitions.hpp
+++++ b/src/hotspot/share/utilities/globalDefinitions.hpp
++@@ -36,6 +36,21 @@
++ 
++ #include <cstddef>
++ #include <type_traits>
 ++#include <float.h>
+++
+++// The <float.h> found first on Android may leave these out: use the compiler's own.
+++#ifndef FLT_MIN
+++#define FLT_MIN __FLT_MIN__
+++#endif
+++#ifndef FLT_MAX
+++#define FLT_MAX __FLT_MAX__
+++#endif
 ++#ifndef DBL_MIN
 ++#define DBL_MIN __DBL_MIN__
 ++#endif
@@ -26,5 +34,5 @@ index 0000000..426eaa1
 ++#define DBL_MAX __DBL_MAX__
 ++#endif
 + 
-+ template<typename T, typename EVENT>
-+ static void trace_flag_changed(JVMFlag* flag, const T old_value, const T new_value, const JVMFlagOrigin origin) {
++ class oopDesc;
++ 

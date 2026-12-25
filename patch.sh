@@ -29,7 +29,7 @@ sub TERMUX__PREFIX_SUBDIR usr prefix
 here="$(dirname "$(realpath "$0")")"
 
 # Recipe patches (git without Tcl/Tk; termux-tools built for the app's paths; libxt's
-# host tool built without the prefix's headers; openjdk-17 includes float.h).
+# host tool built without the prefix's headers; openjdk-17 gets DBL_MAX and its kin for all of hotspot).
 # A patched package gets its revision raised by 100, so its version never equals
 # upstream's and a deb built from the unpatched recipe is never reused for it.
 git -C "$1" apply "$here"/patches/*.patch
