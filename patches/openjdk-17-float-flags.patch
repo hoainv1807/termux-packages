@@ -1,0 +1,21 @@
+diff --git a/packages/openjdk-17/build.sh b/packages/openjdk-17/build.sh
+index ddc26de..4d25ffe 100644
+--- a/packages/openjdk-17/build.sh
++++ b/packages/openjdk-17/build.sh
+@@ -21,6 +21,16 @@ __jvm_features="link-time-opt"
+ termux_step_pre_configure() {
+ 	unset JAVA_HOME
+ 
++	# CodeMobile: the <float.h> found first may leave out its limits (hotspot, then the
++	# bundled harfbuzz failed), so every file gets the compiler's own, the same text as
++	# in clang's <float.h>.
++	local _type _limit
++	for _type in FLT DBL LDBL; do
++		for _limit in MIN MAX EPSILON DIG MANT_DIG; do
++			CPPFLAGS+=" -D${_type}_${_limit}=__${_type}_${_limit}__"
++		done
++	done
++
+ 	local patch="$TERMUX_PKG_BUILDER_DIR/tmpdir-path-length.diff"
+ 	local tmpdir_path="$TERMUX_PREFIX/tmp"
+ 	echo "Applying patch: $(basename "$patch")"
