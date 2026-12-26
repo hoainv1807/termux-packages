@@ -7,7 +7,8 @@ Each run of [`.github/workflows/build.yml`](.github/workflows/build.yml):
 2. applies [`patch.sh`](patch.sh): app `$CM_APP_ID`, prefix `.../files/prefix`
    (usr-merge validation off), and the recipe patches in [`patches/`](patches)
    (git without Tcl/Tk; termux-tools built for the app's paths; libxt's host tool
-   built without the prefix's headers; openjdk-17 gets DBL_MAX and its kin for every file). A patched package's
+   built without the prefix's headers; openjdk-17 gets DBL_MAX and its kin for every file; lldb
+   depends on lua55, with flang at the same revision as libllvm). A patched package's
    revision is raised by 100 so it never shares a version with upstream's;
 3. computes the versions of every package in [`packages.txt`](packages.txt) plus its
    dependency closure ([`manifest.sh`](manifest.sh)) and compares them with the

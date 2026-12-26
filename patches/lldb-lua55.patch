@@ -1,0 +1,20 @@
+diff --git a/packages/flang/build.sh b/packages/flang/build.sh
+--- a/packages/flang/build.sh
++++ b/packages/flang/build.sh
+@@ -5,3 +5,5 @@
+ TERMUX_PKG_MAINTAINER="@termux"
+ TERMUX_PKG_VERSION="21.1.8"
++# CodeMobile: patched only to get the same revision as libllvm, which lldb-lua55.patch
++# changes: both recipes refuse to build when the two differ.
+ TERMUX_PKG_REVISION=3
+diff --git a/packages/libllvm/lldb.subpackage.sh b/packages/libllvm/lldb.subpackage.sh
+--- a/packages/libllvm/lldb.subpackage.sh
++++ b/packages/libllvm/lldb.subpackage.sh
+@@ -5,5 +5,6 @@
+ lib/python${TERMUX_PYTHON_VERSION}/site-packages
+ "
+ TERMUX_SUBPKG_DESCRIPTION="LLVM-based debugger"
+-TERMUX_SUBPKG_DEPENDS="clang, libandroid-spawn, libc++, libedit, libxml2, python, ncurses-ui-libs"
++# CodeMobile: lua55. LLVM's cmake finds it in the build prefix and links liblldb.so with it.
++TERMUX_SUBPKG_DEPENDS="clang, libandroid-spawn, libc++, libedit, libxml2, lua55, python, ncurses-ui-libs"
+ TERMUX_SUBPKG_BREAKS="lldb-dev, lldb-static"
